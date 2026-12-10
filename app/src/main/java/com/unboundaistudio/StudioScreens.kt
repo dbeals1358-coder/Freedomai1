@@ -24,7 +24,7 @@ private val curve = RoundedCornerShape(16.dp)
 private val accentPink = Color(0xFFF02D91)
 
 internal enum class StudioTool(val label: String) {
-    EDIT("Image Edit"), VIDEO("Image to Video"), TEXT("Text to Image")
+    EDIT("Image Edit"), VIDEO("Image to Video"), TEXT("Text to Image"), COMBINE("Combine 2 Images")
 }
 
 // The images are bundled with the app, so the gallery scrolls without a network
@@ -150,7 +150,7 @@ internal fun StudioHome(open: (StudioTool, String?, String?) -> Unit, more: () -
         TextButton(onClick = more) { Text("☰", color = Color.White, fontSize = 22.sp) }
         Text("Titties", Modifier.weight(1f), color = Color.White,
             style = MaterialTheme.typography.headlineMedium)
-        Text("V1.69", color = studioOrange)
+        Text("V1.70", color = studioOrange)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StudioTool.entries.forEachIndexed { index, tool ->
@@ -160,7 +160,7 @@ internal fun StudioHome(open: (StudioTool, String?, String?) -> Unit, more: () -
                 .clickable { open(tool, null, null) }
                 .height(98.dp).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
-                Text(listOf("▧", "▷", "✧")[index], color = Color.White, fontSize = 28.sp)
+                Text(listOf("▧", "▷", "✧", "⊕")[index], color = Color.White, fontSize = 28.sp)
                 Text(tool.label, color = Color.White, fontSize = 14.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
