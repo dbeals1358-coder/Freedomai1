@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
    var studioSize by remember { mutableIntStateOf(1024) }
    var pickingSecond by remember { mutableStateOf(false) }
    var second by remember { mutableStateOf<Bitmap?>(null) }
+   var combineKeepClothing by remember { mutableStateOf(false) }
    var latestStudioImage by remember { mutableStateOf<Bitmap?>(null) }
    val latestFile = remember { java.io.File(filesDir, "studio-latest.png") }
    LaunchedEffect(Unit) {
@@ -518,7 +519,12 @@ class MainActivity : ComponentActivity() {
       }
      }
     }
-      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false) {
+      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false) {
+        if (busy) return
+        if (combineRun && (!nightmareMode || nightmareToken.isBlank())) {
+         status = "Combine 2 Images requires a connected Nightmare FLUX instruction-edit model. Enable Nightmare in Settings and enter its token."
+         return
+        }
         val faceDetailRun = input != null && promptOverride == FaceDetailEnhancement.REFINE_PROMPT
        if ((promptOverride ?: prompt).isBlank() && !(tab == 2 && fictionalAdultMode && input == null)) { status = "Describe the image first"; return }
        // FAST: a conservative, color-only bikini recolor can use source pixels
@@ -553,8 +559,8 @@ class MainActivity : ComponentActivity() {
         return
        }
        val selectedEngine = hybridCandidates.firstOrNull()?.id
-       val useLocal = if (hybridAuto) selectedEngine == "localdream" else localMode
-       val useNightmare = if (hybridAuto) selectedEngine == "nightmare" else nightmareMode
+       val useLocal = !combineRun && (if (hybridAuto) selectedEngine == "localdream" else localMode)
+       val useNightmare = combineRun || (if (hybridAuto) selectedEngine == "nightmare" else nightmareMode)
        if (cartoonMode && tab == 0 && input == null && !useNightmare) {
         status = "Cartoon creation requires Nightmare text-to-image. Select Nightmare in Connection settings; the photo/edit engines cannot create a fresh cartoon here."
         return
@@ -573,7 +579,7 @@ class MainActivity : ComponentActivity() {
        // Keep "auto" intact so NightmareClient can recover from missing inpaint
        // auto-mask support. The original user instruction is passed separately
        // for routing, so the English comic-text hint cannot switch to img2img.
-       val editFlowForRun = if (cartoonRestyle) "img2img" else if (faceDetailRun && nightmareMode) "flux_edit" else nightmareEditFlow
+       val editFlowForRun = if (combineRun) "flux_edit" else if (cartoonRestyle) "img2img" else if (faceDetailRun && nightmareMode) "flux_edit" else nightmareEditFlow
          val requestedStrength = if (cartoonRestyle) 0.65f else if (faceDetailRun) 0.45f else if (input != null) editStrength.coerceIn(0.10f, 0.80f) else editStrength
        val requestedSpeed = if (faceDetailRun) "MAX QUALITY" else if (input != null) editSpeed else generationSpeed
        val requestedHighQuality = requestedSpeed == "MAX QUALITY"
@@ -586,16 +592,16 @@ class MainActivity : ComponentActivity() {
         } else if (cartoonMode && tab == 0) CartoonImagePrompt.generationPrompt(
          requestedPrompt, expandCartoonPrompt, cartoonStyle, cartoonCharacters, cartoonMaleClothing, cartoonFemaleClothing
         ) else requestedPrompt.trim() // Preserve exact user wording for photo generation
-       if (input != null && !cartoonRestyle && !faceDetailRun && precisionEdit && (!maskMode || strokes.isEmpty())) {
+       if (input != null && !combineRun && !cartoonRestyle && !faceDetailRun && precisionEdit && (!maskMode || strokes.isEmpty())) {
         status = "Precision Edit requires a painted area. Paint the region to change or disable Precision Edit."
         return
        }
-       val mask = if (input != null && !cartoonRestyle && !faceDetailRun && maskMode && strokes.isNotEmpty()) makeMask(input.width, input.height, strokes.toList(), brush) else null
+       val mask = if (input != null && !combineRun && !cartoonRestyle && !faceDetailRun && maskMode && strokes.isNotEmpty()) makeMask(input.width, input.height, strokes.toList(), brush) else null
               lastRequestDetails = ""
               result = null // Do not leave a previous variation visible as a failed new edit.
               busy = true; generationPercent = 0; renderingPercent = 0
               nightmareConnectionFailed = false
-              status = if (input != null) "Editing photo…" else "Creating image…"
+              status = if (combineRun) "Combining both people…" else if (input != null) "Editing photo…" else "Creating image…"
         // Nightmare does not currently expose generation progress through this client.
         // Show an explicitly estimated percentage, capped below 100 until an image arrives.
         val progressJob = scope.launch {
@@ -641,7 +647,7 @@ class MainActivity : ComponentActivity() {
            }
            check(!isNearlyWhiteImage(generated)) { "The AI returned a blank white image. Try a different flow or restart the model." }
            if (input != null && isSameImage(input, generated)) error("Nightmare returned the original image unchanged; verify the img2img flow and its image input.")
-           if (mask != null && input != null) compositeMaskedEdit(input, generated, mask) else if (faceDetailRun && input != null) {
+           if (combineRun) generated else if (mask != null && input != null) compositeMaskedEdit(input, generated, mask) else if (faceDetailRun && input != null) {
              compositeRefinedFaces(input, generated) ?: error("No faces could be automatically located for face-only refinement. Original photo preserved.")
             } else if (input != null) {
               val framed = preserveFraming(input, generated)
@@ -706,7 +712,7 @@ class MainActivity : ComponentActivity() {
           }
           if (input == null && useNightmare) lastRequestDetails = NightmareClient.lastGenerationDetails
            resultGeneratedHere = if (input == null) true else originalGeneratedHere
-           status = if (usedFastLocalEdit) "Fast local recolor complete. Only detected fabric pixels were changed; no AI render was needed." else if (input != null && useNightmare) "Nightmare local edit complete (actual flow: ${NightmareClient.lastImageFlowUsed.ifBlank { EditRequestRouting.chooseFlow(editFlowForRun, requestedPrompt) }}). Actual model must be confirmed in Nightmare run details." else if (input != null) "AI returned an edit — compare it with your requested change below" else if (cartoonMode && tab == 0 && input == null && useNightmare) "Cartoon generated with ${NightmareClient.lastCartoonModelLabel}. ${if (NightmareClient.lastCartoonLetteringApplied) "Exact English dialogue added to speech bubbles." else "For correctly spelled speech bubbles, put the words in double quotes."} Compare the result to your prompt." else "Image ready"
+           status = if (combineRun) "Combined image ready. Review both faces and the shared scene before saving." else if (usedFastLocalEdit) "Fast local recolor complete. Only detected fabric pixels were changed; no AI render was needed." else if (input != null && useNightmare) "Nightmare local edit complete (actual flow: ${NightmareClient.lastImageFlowUsed.ifBlank { EditRequestRouting.chooseFlow(editFlowForRun, requestedPrompt) }}). Actual model must be confirmed in Nightmare run details." else if (input != null) "AI returned an edit — compare it with your requested change below" else if (cartoonMode && tab == 0 && input == null && useNightmare) "Cartoon generated with ${NightmareClient.lastCartoonModelLabel}. ${if (NightmareClient.lastCartoonLetteringApplied) "Exact English dialogue added to speech bubbles." else "For correctly spelled speech bubbles, put the words in double quotes."} Compare the result to your prompt." else "Image ready"
          }
          val totalSeconds = (android.os.SystemClock.elapsedRealtime() - editStartedAt) / 1000
          val engineSeconds = (inferenceFinishedAt - editStartedAt) / 1000
@@ -721,6 +727,8 @@ class MainActivity : ComponentActivity() {
           useLocal -> "Local Dream: ${e.message ?: "connection failed"}. Keep the model loaded; try split screen if disconnected."
           else -> "Could not create image: ${e.message ?: "connection failed"}"
          }
+        } catch (e: OutOfMemoryError) {
+          status = "Not enough memory to render this image. Try FAST edit speed or restart Nightmare. Original photos preserved."
         } finally { progressJob.cancel(); if (generationJob == kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) { busy = false; generationJob = null } }
        }
       }
@@ -885,7 +893,7 @@ class MainActivity : ComponentActivity() {
         }
         else -> {
          Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-          Text(if (videoMode) "AI Videos" else "AI Images", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+          Text(if (tool == StudioTool.COMBINE) "Combine 2 Images" else if (videoMode) "AI Videos" else "AI Images", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
           TextButton(enabled = !busy, onClick = { studio = false; showConnection = true }) { Text("Settings") }
          }
          Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -896,11 +904,19 @@ class MainActivity : ComponentActivity() {
          }
          if (tool != StudioTool.TEXT) {
           Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, androidx.compose.ui.Alignment.CenterHorizontally)) {
-           StudioReference("Add Image", original, !busy) { pickingSecond = false; picker.launch("image/*") }
-           if (!videoMode) StudioReference("Optional", second, !busy) { pickingSecond = true; picker.launch("image/*") }
+           StudioReference(if (tool == StudioTool.COMBINE) "Person 1" else "Add Image", original, !busy) { pickingSecond = false; picker.launch("image/*") }
+           if (!videoMode) StudioReference(if (tool == StudioTool.COMBINE) "Person 2" else "Optional", second, !busy) { pickingSecond = true; picker.launch("image/*") }
           }
-          if (!videoMode) OutlinedButton(enabled = !busy, onClick = { transferOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Add Person or Object") }
-          if (!videoMode && second != null) TextButton(enabled = !busy, onClick = { second = null }) { Text("Remove second reference • side-by-side input") }
+          if (!videoMode && tool != StudioTool.COMBINE) OutlinedButton(enabled = !busy, onClick = { transferOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Add Person or Object") }
+          if (!videoMode && second != null) TextButton(enabled = !busy, onClick = { second = null }) { Text("Remove second reference") }
+         }
+         if (tool == StudioTool.COMBINE) {
+          Text("Select one clear person in each photo. Describe their pose and shared setting. Nightmare FLUX creates one new scene; review both likenesses.", style = MaterialTheme.typography.bodySmall)
+          Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+           Checkbox(checked = combineKeepClothing, onCheckedChange = { combineKeepClothing = it }, enabled = !busy)
+           Text("Keep original clothing")
+          }
+          Text("Preserve both faces • always on", style = MaterialTheme.typography.labelSmall)
          }
          if (activePresetTitle != null) {
           Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = UiColor(0xFF222A37))) {
@@ -926,6 +942,7 @@ class MainActivity : ComponentActivity() {
            activePresetTitle != null -> "Add details or changes to the selected scene."
            tool == StudioTool.VIDEO -> "Describe motion, expression, camera movement, and atmosphere."
            tool == StudioTool.EDIT -> "Describe the outfit, pose, style, lighting, and mood to change."
+           tool == StudioTool.COMBINE -> "Put person 1 and person 2 together on a couch smiling at the camera."
            else -> "Describe the image you want to create."
           }) })
          if (tool == StudioTool.TEXT) {
@@ -934,7 +951,7 @@ class MainActivity : ComponentActivity() {
          }
          AutoImproveButton(autoImprove, !busy, toggleAutoImprove)
          if (videoMode) StudioOptions("Duration", listOf(2,4,8,10).map { "${it}s" }, "${duration}s", !busy) { duration = it.removeSuffix("s").toInt() }
-         Button(enabled = !busy && (activePresetScene.isNotBlank() || (if (videoMode) motionPrompt else prompt).isNotBlank()) && (tool == StudioTool.TEXT || original != null),
+         Button(enabled = !busy && (activePresetScene.isNotBlank() || (if (videoMode) motionPrompt else prompt).isNotBlank()) && (tool == StudioTool.TEXT || original != null) && (tool != StudioTool.COMBINE || second != null),
           modifier = Modifier.fillMaxWidth(), onClick = {
            if (videoMode) {
             useMobileI2V = false
@@ -944,15 +961,28 @@ class MainActivity : ComponentActivity() {
            } else if (tool == StudioTool.TEXT) {
             if (activePresetTitle != null) requestImage(null, studioPresetPrompt(activePresetScene, prompt))
             else requestImage(null)
+           } else if (tool == StudioTool.COMBINE) {
+            val first = original
+            val other = second
+            if (first != null && other != null && nightmareMode && nightmareToken.isNotBlank()) {
+             try {
+              requestImage(referencePair(first, other), combinePeoplePrompt(prompt, combineKeepClothing), combineRun = true)
+             } catch (e: OutOfMemoryError) { status = "Not enough memory to prepare the references. Try smaller photos." }
+            } else status = "Select both photos and connect Nightmare in Settings first."
            } else original?.let { first -> requestImage(second?.let { referencePair(first,it) } ?: first) }
           }, colors = ButtonDefaults.buttonColors(containerColor = studioOrange, contentColor = UiColor.Black)) {
-          Text(if (busy) "Generating…" else if (videoMode) "Generate Video" else "Generate Image")
+          Text(if (busy) "Generating…" else if (tool == StudioTool.COMBINE) "Combine People" else if (videoMode) "Generate Video" else "Generate Image")
          }
-         if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); TextButton(onClick = { cancelGeneration() }) { Text("Cancel") } }
+         if (busy) {
+          LinearProgressIndicator(Modifier.fillMaxWidth())
+          if (tool == StudioTool.COMBINE) Text("Estimated progress: $generationPercent% • ${imageElapsedSeconds}s elapsed")
+          TextButton(onClick = { cancelGeneration() }) { Text("Cancel") }
+         }
          if (status.isNotBlank()) Text(status)
          if (!videoMode && result != null && latestStudioImage === result) latestStudioImage?.let { bitmap ->
           Image(bitmap.asImageBitmap(), "Generated image", Modifier.fillMaxWidth().heightIn(max = 420.dp).clickable { expandedPhoto = bitmap })
           OutlinedButton(onClick = { save(bitmap) }) { Text("Save image") }
+          if (tool == StudioTool.COMBINE) OutlinedButton(onClick = { original = bitmap; second = null; prompt = ""; openTool(StudioTool.EDIT) }) { Text("Edit Image") }
          }
         }
        }
