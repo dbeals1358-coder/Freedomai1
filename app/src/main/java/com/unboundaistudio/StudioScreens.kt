@@ -150,7 +150,7 @@ internal fun StudioHome(open: (StudioTool, String?, String?) -> Unit, more: () -
         TextButton(onClick = more) { Text("☰", color = Color.White, fontSize = 22.sp) }
         Text("Titties", Modifier.weight(1f), color = Color.White,
             style = MaterialTheme.typography.headlineMedium)
-        Text("V1.70", color = studioOrange)
+        Text("V1.71", color = studioOrange)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StudioTool.entries.forEachIndexed { index, tool ->
