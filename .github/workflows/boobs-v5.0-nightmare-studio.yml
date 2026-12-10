@@ -1,4 +1,4 @@
-name: Titties V1.70 - Android APK Build
+name: Titties V1.71 - Android APK Build
 on:
   workflow_dispatch:
   pull_request:
@@ -79,7 +79,7 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Verify source version
-        run: grep -q 'versionName = "1.70"' app/build.gradle.kts
+        run: grep -q 'versionName = "1.71"' app/build.gradle.kts
       - name: Bundle Qwen2 tokenizer for offline MobileI2V text conditioning
         run: |
           set -euo pipefail
@@ -100,7 +100,7 @@ jobs:
           mkdir -p app/src/main/res/drawable-nodpi
           base64 --decode app/icon_source.b64 > app/src/main/res/drawable-nodpi/boobs_launcher.jpg
           test -s app/src/main/res/drawable-nodpi/boobs_launcher.jpg
-      - name: Compile and test Titties V1.70
+      - name: Compile and test Titties V1.71
         run: gradle assembleDebug lintDebug testDebugUnitTest --no-daemon
       - name: Verify removed image editor is absent from APK
         run: |
@@ -113,12 +113,12 @@ jobs:
                                  (b"NativeQwenEditor", b"OnlineQwenEditor", b"com/scsonic/qwenimage21", b"Download Qwen Turbo"))
           PYTHON
       - name: Name APK with version
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Titties-V1.70-Android-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Titties-V1.71-Android-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           if-no-files-found: error
-          name: Titties-V1.70-Android-APK
-          path: app/build/outputs/apk/debug/Titties-V1.70-Android-debug.apk
+          name: Titties-V1.71-Android-APK
+          path: app/build/outputs/apk/debug/Titties-V1.71-Android-debug.apk
 
       - name: Publish direct APK download in GitHub Releases
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -126,10 +126,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/Titties-V1.70-Android-debug.apk"
-          TAG="v1.70"
+          APK="app/build/outputs/apk/debug/Titties-V1.71-Android-debug.apk"
+          TAG="v1.71"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create "$TAG" "$APK" --title "Titties V1.70" --notes "Android debug APK for Titties V1.70. Download the APK asset directly; no artifact ZIP extraction needed." --target "$GITHUB_SHA"
+            gh release create "$TAG" "$APK" --title "Titties V1.71" --notes "Android debug APK for Titties V1.71. Download the APK asset directly; no artifact ZIP extraction needed." --target "$GITHUB_SHA"
           fi
