@@ -712,7 +712,7 @@ class MainActivity : ComponentActivity() {
           }
           if (input == null && useNightmare) lastRequestDetails = NightmareClient.lastGenerationDetails
            resultGeneratedHere = if (input == null) true else originalGeneratedHere
-           status = if (combineRun) "Combined image ready. Review both faces and the shared scene before saving." else if (usedFastLocalEdit) "Fast local recolor complete. Only detected fabric pixels were changed; no AI render was needed." else if (input != null && useNightmare) "Nightmare local edit complete (actual flow: ${NightmareClient.lastImageFlowUsed.ifBlank { EditRequestRouting.chooseFlow(editFlowForRun, requestedPrompt) }}). Actual model must be confirmed in Nightmare run details." else if (input != null) "AI returned an edit — compare it with your requested change below" else if (cartoonMode && tab == 0 && input == null && useNightmare) "Cartoon generated with ${NightmareClient.lastCartoonModelLabel}. ${if (NightmareClient.lastCartoonLetteringApplied) "Exact English dialogue added to speech bubbles." else "For correctly spelled speech bubbles, put the words in double quotes."} Compare the result to your prompt." else "Image ready"
+           status = if (combineRun) "Render returned. Check whether both people are in one scene and the prompt was followed before saving. Scene accuracy has not been verified." else if (usedFastLocalEdit) "Fast local recolor complete. Only detected fabric pixels were changed; no AI render was needed." else if (input != null && useNightmare) "Nightmare local edit complete (actual flow: ${NightmareClient.lastImageFlowUsed.ifBlank { EditRequestRouting.chooseFlow(editFlowForRun, requestedPrompt) }}). Actual model must be confirmed in Nightmare run details." else if (input != null) "AI returned an edit — compare it with your requested change below" else if (cartoonMode && tab == 0 && input == null && useNightmare) "Cartoon generated with ${NightmareClient.lastCartoonModelLabel}. ${if (NightmareClient.lastCartoonLetteringApplied) "Exact English dialogue added to speech bubbles." else "For correctly spelled speech bubbles, put the words in double quotes."} Compare the result to your prompt." else "Image ready"
          }
          val totalSeconds = (android.os.SystemClock.elapsedRealtime() - editStartedAt) / 1000
          val engineSeconds = (inferenceFinishedAt - editStartedAt) / 1000
@@ -863,7 +863,7 @@ class MainActivity : ComponentActivity() {
     androidx.activity.compose.BackHandler(enabled = !studio || tab != -1) {
      if (!busy) { studio = true; tab = -1; videoMode = false }
     }
-    if (studio) Scaffold(containerColor = UiColor(0xFF090B10), bottomBar = {
+    if (studio) Scaffold(containerColor = UiColor(0xFF090B10), contentColor = UiColor(0xFFF0F2F5), bottomBar = {
      NavigationBar(containerColor = UiColor(0xFF1F2330)) {
       listOf("Home", "Generate", "Creation").forEachIndexed { i, label ->
        NavigationBarItem(selected = when(i) { 0 -> tab == -1; 1 -> tab == 0 || tab == 1; else -> tab == 4 },
@@ -916,7 +916,7 @@ class MainActivity : ComponentActivity() {
            Checkbox(checked = combineKeepClothing, onCheckedChange = { combineKeepClothing = it }, enabled = !busy)
            Text("Keep original clothing")
           }
-          Text("Preserve both faces • always on", style = MaterialTheme.typography.labelSmall)
+          Text("Face preservation requested • not guaranteed", style = MaterialTheme.typography.labelSmall)
          }
          if (activePresetTitle != null) {
           Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = UiColor(0xFF222A37))) {
@@ -978,7 +978,7 @@ class MainActivity : ComponentActivity() {
           if (tool == StudioTool.COMBINE) Text("Estimated progress: $generationPercent% • ${imageElapsedSeconds}s elapsed")
           TextButton(onClick = { cancelGeneration() }) { Text("Cancel") }
          }
-         if (status.isNotBlank()) Text(status)
+         if (status.isNotBlank()) Text(status, color = UiColor(0xFFE1E6ED))
          if (!videoMode && result != null && latestStudioImage === result) latestStudioImage?.let { bitmap ->
           Image(bitmap.asImageBitmap(), "Generated image", Modifier.fillMaxWidth().heightIn(max = 420.dp).clickable { expandedPhoto = bitmap })
           OutlinedButton(onClick = { save(bitmap) }) { Text("Save image") }
