@@ -519,7 +519,7 @@ class MainActivity : ComponentActivity() {
       }
      }
     }
-      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false) {
+      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false, referenceSubject: Bitmap? = null) {
         if (busy) return
         if (combineRun && (!nightmareMode || nightmareToken.isBlank())) {
          status = "Combine 2 Images requires a connected Nightmare FLUX instruction-edit model. Enable Nightmare in Settings and enter its token."
@@ -579,7 +579,7 @@ class MainActivity : ComponentActivity() {
        // Keep "auto" intact so NightmareClient can recover from missing inpaint
        // auto-mask support. The original user instruction is passed separately
        // for routing, so the English comic-text hint cannot switch to img2img.
-       val editFlowForRun = if (combineRun) "flux_edit" else if (cartoonRestyle) "img2img" else if (faceDetailRun && nightmareMode) "flux_edit" else nightmareEditFlow
+       val editFlowForRun = if (combineRun || referenceSubject != null) "flux_edit" else if (cartoonRestyle) "img2img" else if (faceDetailRun && nightmareMode) "flux_edit" else nightmareEditFlow
          val requestedStrength = if (cartoonRestyle) 0.65f else if (faceDetailRun) 0.45f else if (input != null) editStrength.coerceIn(0.10f, 0.80f) else editStrength
        val requestedSpeed = if (faceDetailRun) "MAX QUALITY" else if (input != null) editSpeed else generationSpeed
        val requestedHighQuality = requestedSpeed == "MAX QUALITY"
@@ -650,9 +650,10 @@ class MainActivity : ComponentActivity() {
            if (combineRun) generated else if (mask != null && input != null) compositeMaskedEdit(input, generated, mask) else if (faceDetailRun && input != null) {
              compositeRefinedFaces(input, generated) ?: error("No faces could be automatically located for face-only refinement. Original photo preserved.")
             } else if (input != null) {
-              val framed = preserveFraming(input, generated)
-              if (!cartoonRestyle && EditRequestRouting.shouldPreserveFace(requestedPrompt))
-               preserveDetectedFace(input, framed) else framed
+              val sourceFrame = referenceSubject ?: input
+              val framed = preserveFraming(sourceFrame, generated)
+              if (!cartoonRestyle && (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt)))
+               preserveDetectedFace(sourceFrame, framed) else framed
              } else generated
           } else if (useLocal) {
            val encoded = input?.let { bitmap ->
@@ -663,11 +664,23 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { if (generationJob?.isActive == true) status = "Creating image: step $step of $total" }
            }
            Bitmap.createBitmap(frame.pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888).let { generated ->
-             if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else generated
+             when {
+              faceDetailRun && input != null -> compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.")
+              referenceSubject != null -> {
+               val framed = preserveFraming(referenceSubject, generated)
+               preserveDetectedFace(referenceSubject, framed)
+              }
+              else -> generated
+             }
             }
           } else {
            val generated = generateImage(address, editPrompt, input, requestedStrength, mask, requestedHighQuality, cartoonMode && tab == 0 && input == null, if (studio && input == null) studioDimensions(studioSize, studioRatio) else null, studio || cartoonRestyle)
-           if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else if (input != null && mask == null) preserveFraming(input, generated) else generated
+           if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else if (input != null && mask == null) {
+            val sourceFrame = referenceSubject ?: input
+            val framed = preserveFraming(sourceFrame, generated)
+            if (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt))
+             preserveDetectedFace(sourceFrame, framed) else framed
+           } else generated
           }
          }
          inferenceFinishedAt = android.os.SystemClock.elapsedRealtime()
@@ -987,7 +1000,7 @@ class MainActivity : ComponentActivity() {
             val reference = second
             if (tool == StudioTool.EDIT && reference != null) {
              try {
-              requestImage(referencePair(first, reference), referenceEditPrompt(prompt))
+              requestImage(referencePair(first, reference), referenceEditPrompt(prompt), referenceSubject = first)
              } catch (e: OutOfMemoryError) {
               status = "Not enough memory to prepare the reference photos. Try smaller photos."
              }
