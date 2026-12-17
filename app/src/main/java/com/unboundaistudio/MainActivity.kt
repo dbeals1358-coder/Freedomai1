@@ -904,9 +904,22 @@ class MainActivity : ComponentActivity() {
          }
          if (tool != StudioTool.TEXT) {
           Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, androidx.compose.ui.Alignment.CenterHorizontally)) {
-           StudioReference(if (tool == StudioTool.COMBINE) "Person 1" else "Add Image", original, !busy) { pickingSecond = false; picker.launch("image/*") }
-           if (!videoMode) StudioReference(if (tool == StudioTool.COMBINE) "Person 2" else "Optional", second, !busy) { pickingSecond = true; picker.launch("image/*") }
+           StudioReference(when (tool) {
+            StudioTool.COMBINE -> "Person 1"
+            StudioTool.EDIT -> "Subject Photo"
+            else -> "Add Image"
+           }, original, !busy) { pickingSecond = false; picker.launch("image/*") }
+           if (!videoMode) StudioReference(when (tool) {
+            StudioTool.COMBINE -> "Person 2"
+            StudioTool.EDIT -> "Outfit / Pose Ref"
+            else -> "Optional"
+           }, second, !busy) { pickingSecond = true; picker.launch("image/*") }
           }
+          if (!videoMode && tool == StudioTool.EDIT) Text(
+           if (second == null) "Optional: add a second photo to guide the outfit, pose, or style."
+           else "The first photo is the subject. The second photo guides the outfit, pose, or style.",
+           style = MaterialTheme.typography.bodySmall
+          )
           if (!videoMode && tool != StudioTool.COMBINE) OutlinedButton(enabled = !busy, onClick = { transferOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Add Person or Object") }
           if (!videoMode && second != null) TextButton(enabled = !busy, onClick = { second = null }) { Text("Remove second reference") }
          }
@@ -941,7 +954,8 @@ class MainActivity : ComponentActivity() {
           placeholder = { Text(when {
            activePresetTitle != null -> "Add details or changes to the selected scene."
            tool == StudioTool.VIDEO -> "Describe motion, expression, camera movement, and atmosphere."
-           tool == StudioTool.EDIT -> "Describe the outfit, pose, style, lighting, and mood to change."
+           tool == StudioTool.EDIT && second != null -> "Describe what to take from the right photo, such as its outfit or pose."
+           tool == StudioTool.EDIT -> "Describe an edit. Add a second photo for outfit, pose, or style guidance."
            tool == StudioTool.COMBINE -> "Put person 1 and person 2 together on a couch smiling at the camera."
            else -> "Describe the image you want to create."
           }) })
@@ -969,7 +983,16 @@ class MainActivity : ComponentActivity() {
               requestImage(referencePair(first, other), combinePeoplePrompt(prompt, combineKeepClothing), combineRun = true)
              } catch (e: OutOfMemoryError) { status = "Not enough memory to prepare the references. Try smaller photos." }
             } else status = "Select both photos and connect Nightmare in Settings first."
-           } else original?.let { first -> requestImage(second?.let { referencePair(first,it) } ?: first) }
+           } else original?.let { first ->
+            val reference = second
+            if (tool == StudioTool.EDIT && reference != null) {
+             try {
+              requestImage(referencePair(first, reference), referenceEditPrompt(prompt))
+             } catch (e: OutOfMemoryError) {
+              status = "Not enough memory to prepare the reference photos. Try smaller photos."
+             }
+            } else requestImage(reference?.let { referencePair(first, it) } ?: first)
+           }
           }, colors = ButtonDefaults.buttonColors(containerColor = studioOrange, contentColor = UiColor.Black)) {
           Text(if (busy) "Generating…" else if (tool == StudioTool.COMBINE) "Combine People" else if (videoMode) "Generate Video" else "Generate Image")
          }
