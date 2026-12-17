@@ -2009,9 +2009,9 @@ private fun restoreReferenceEditSubject(subject: Bitmap, generatedSheet: Bitmap)
  val crop = ReferenceEditGeometry.subjectCrop(
   generatedSheet.width, generatedSheet.height, subject.width, subject.height)
  val subjectPanel = Bitmap.createBitmap(generatedSheet, crop.left, crop.top, crop.width, crop.height)
- return Bitmap.createScaledBitmap(subjectPanel, subject.width, subject.height, true).also {
-  if (subjectPanel !== generatedSheet) subjectPanel.recycle()
- }
+ val restored = Bitmap.createScaledBitmap(subjectPanel, subject.width, subject.height, true)
+ if (subjectPanel !== restored && subjectPanel !== generatedSheet) subjectPanel.recycle()
+ return restored
 }
 
 /** A safe automated face-only edit: no arbitrary pixel masking or repainting. */
