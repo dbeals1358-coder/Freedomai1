@@ -519,7 +519,7 @@ class MainActivity : ComponentActivity() {
       }
      }
     }
-      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false) {
+      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false, referenceSubject: Bitmap? = null) {
         if (busy) return
         if (combineRun && (!nightmareMode || nightmareToken.isBlank())) {
          status = "Combine 2 Images requires a connected Nightmare FLUX instruction-edit model. Enable Nightmare in Settings and enter its token."
@@ -579,7 +579,7 @@ class MainActivity : ComponentActivity() {
        // Keep "auto" intact so NightmareClient can recover from missing inpaint
        // auto-mask support. The original user instruction is passed separately
        // for routing, so the English comic-text hint cannot switch to img2img.
-       val editFlowForRun = if (combineRun) "flux_edit" else if (cartoonRestyle) "img2img" else if (faceDetailRun && nightmareMode) "flux_edit" else nightmareEditFlow
+       val editFlowForRun = if (combineRun || referenceSubject != null) "flux_edit" else if (cartoonRestyle) "img2img" else if (faceDetailRun && nightmareMode) "flux_edit" else nightmareEditFlow
          val requestedStrength = if (cartoonRestyle) 0.65f else if (faceDetailRun) 0.45f else if (input != null) editStrength.coerceIn(0.10f, 0.80f) else editStrength
        val requestedSpeed = if (faceDetailRun) "MAX QUALITY" else if (input != null) editSpeed else generationSpeed
        val requestedHighQuality = requestedSpeed == "MAX QUALITY"
@@ -650,9 +650,10 @@ class MainActivity : ComponentActivity() {
            if (combineRun) generated else if (mask != null && input != null) compositeMaskedEdit(input, generated, mask) else if (faceDetailRun && input != null) {
              compositeRefinedFaces(input, generated) ?: error("No faces could be automatically located for face-only refinement. Original photo preserved.")
             } else if (input != null) {
-              val framed = preserveFraming(input, generated)
-              if (!cartoonRestyle && EditRequestRouting.shouldPreserveFace(requestedPrompt))
-               preserveDetectedFace(input, framed) else framed
+              val sourceFrame = referenceSubject ?: input
+              val framed = preserveFraming(sourceFrame, generated)
+              if (!cartoonRestyle && (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt)))
+               preserveDetectedFace(sourceFrame, framed) else framed
              } else generated
           } else if (useLocal) {
            val encoded = input?.let { bitmap ->
@@ -663,11 +664,23 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { if (generationJob?.isActive == true) status = "Creating image: step $step of $total" }
            }
            Bitmap.createBitmap(frame.pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888).let { generated ->
-             if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else generated
+             when {
+              faceDetailRun && input != null -> compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.")
+              referenceSubject != null -> {
+               val framed = preserveFraming(referenceSubject, generated)
+               preserveDetectedFace(referenceSubject, framed)
+              }
+              else -> generated
+             }
             }
           } else {
            val generated = generateImage(address, editPrompt, input, requestedStrength, mask, requestedHighQuality, cartoonMode && tab == 0 && input == null, if (studio && input == null) studioDimensions(studioSize, studioRatio) else null, studio || cartoonRestyle)
-           if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else if (input != null && mask == null) preserveFraming(input, generated) else generated
+           if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else if (input != null && mask == null) {
+            val sourceFrame = referenceSubject ?: input
+            val framed = preserveFraming(sourceFrame, generated)
+            if (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt))
+             preserveDetectedFace(sourceFrame, framed) else framed
+           } else generated
           }
          }
          inferenceFinishedAt = android.os.SystemClock.elapsedRealtime()
@@ -904,9 +917,22 @@ class MainActivity : ComponentActivity() {
          }
          if (tool != StudioTool.TEXT) {
           Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, androidx.compose.ui.Alignment.CenterHorizontally)) {
-           StudioReference(if (tool == StudioTool.COMBINE) "Person 1" else "Add Image", original, !busy) { pickingSecond = false; picker.launch("image/*") }
-           if (!videoMode) StudioReference(if (tool == StudioTool.COMBINE) "Person 2" else "Optional", second, !busy) { pickingSecond = true; picker.launch("image/*") }
+           StudioReference(when (tool) {
+            StudioTool.COMBINE -> "Person 1"
+            StudioTool.EDIT -> "Subject Photo"
+            else -> "Add Image"
+           }, original, !busy) { pickingSecond = false; picker.launch("image/*") }
+           if (!videoMode) StudioReference(when (tool) {
+            StudioTool.COMBINE -> "Person 2"
+            StudioTool.EDIT -> "Outfit / Pose Ref"
+            else -> "Optional"
+           }, second, !busy) { pickingSecond = true; picker.launch("image/*") }
           }
+          if (!videoMode && tool == StudioTool.EDIT) Text(
+           if (second == null) "Optional: add a second photo to guide the outfit, pose, or style."
+           else "The first photo is the subject. The second photo guides the outfit, pose, or style.",
+           style = MaterialTheme.typography.bodySmall
+          )
           if (!videoMode && tool != StudioTool.COMBINE) OutlinedButton(enabled = !busy, onClick = { transferOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Add Person or Object") }
           if (!videoMode && second != null) TextButton(enabled = !busy, onClick = { second = null }) { Text("Remove second reference") }
          }
@@ -941,7 +967,8 @@ class MainActivity : ComponentActivity() {
           placeholder = { Text(when {
            activePresetTitle != null -> "Add details or changes to the selected scene."
            tool == StudioTool.VIDEO -> "Describe motion, expression, camera movement, and atmosphere."
-           tool == StudioTool.EDIT -> "Describe the outfit, pose, style, lighting, and mood to change."
+           tool == StudioTool.EDIT && second != null -> "Describe what to take from the right photo, such as its outfit or pose."
+           tool == StudioTool.EDIT -> "Describe an edit. Add a second photo for outfit, pose, or style guidance."
            tool == StudioTool.COMBINE -> "Put person 1 and person 2 together on a couch smiling at the camera."
            else -> "Describe the image you want to create."
           }) })
@@ -969,7 +996,16 @@ class MainActivity : ComponentActivity() {
               requestImage(referencePair(first, other), combinePeoplePrompt(prompt, combineKeepClothing), combineRun = true)
              } catch (e: OutOfMemoryError) { status = "Not enough memory to prepare the references. Try smaller photos." }
             } else status = "Select both photos and connect Nightmare in Settings first."
-           } else original?.let { first -> requestImage(second?.let { referencePair(first,it) } ?: first) }
+           } else original?.let { first ->
+            val reference = second
+            if (tool == StudioTool.EDIT && reference != null) {
+             try {
+              requestImage(referencePair(first, reference), referenceEditPrompt(prompt), referenceSubject = first)
+             } catch (e: OutOfMemoryError) {
+              status = "Not enough memory to prepare the reference photos. Try smaller photos."
+             }
+            } else requestImage(reference?.let { referencePair(first, it) } ?: first)
+           }
           }, colors = ButtonDefaults.buttonColors(containerColor = studioOrange, contentColor = UiColor.Black)) {
           Text(if (busy) "Generating…" else if (tool == StudioTool.COMBINE) "Combine People" else if (videoMode) "Generate Video" else "Generate Image")
          }
