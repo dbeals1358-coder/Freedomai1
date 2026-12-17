@@ -10,7 +10,8 @@ class ReferenceEditPromptTest {
         assertTrue(prompt.contains("RIGHT photo only as a reference"))
         assertTrue(prompt.contains("one coherent final photograph"))
         assertTrue(prompt.contains("Preserve the left subject's identity"))
-        assertTrue(prompt.contains("Keep the requested clothing fully opaque"))
+        assertTrue(prompt.contains("cut, fabric, opacity, color, and trim"))
+        assertTrue(!prompt.contains("fully opaque"))
         assertTrue(prompt.endsWith("Use the outfit and pose from the right photo"))
     }
 
