@@ -7,7 +7,7 @@ android {
     namespace = "com.unboundaistudio"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.unboundaistudio"
+        applicationId = "com.unboundaistudio.preview"
         minSdk = 29
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }
