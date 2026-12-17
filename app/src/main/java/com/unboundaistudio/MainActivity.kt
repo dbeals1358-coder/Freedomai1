@@ -651,7 +651,9 @@ class MainActivity : ComponentActivity() {
              compositeRefinedFaces(input, generated) ?: error("No faces could be automatically located for face-only refinement. Original photo preserved.")
             } else if (input != null) {
               val sourceFrame = referenceSubject ?: input
-              val framed = preserveFraming(sourceFrame, generated)
+              val framed = if (referenceSubject != null) {
+               restoreReferenceEditSubject(referenceSubject, generated)
+              } else preserveFraming(sourceFrame, generated)
               if (!cartoonRestyle && (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt)))
                preserveDetectedFace(sourceFrame, framed) else framed
              } else generated
@@ -667,7 +669,7 @@ class MainActivity : ComponentActivity() {
              when {
               faceDetailRun && input != null -> compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.")
               referenceSubject != null -> {
-               val framed = preserveFraming(referenceSubject, generated)
+               val framed = restoreReferenceEditSubject(referenceSubject, generated)
                preserveDetectedFace(referenceSubject, framed)
               }
               else -> generated
@@ -677,7 +679,9 @@ class MainActivity : ComponentActivity() {
            val generated = generateImage(address, editPrompt, input, requestedStrength, mask, requestedHighQuality, cartoonMode && tab == 0 && input == null, if (studio && input == null) studioDimensions(studioSize, studioRatio) else null, studio || cartoonRestyle)
            if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else if (input != null && mask == null) {
             val sourceFrame = referenceSubject ?: input
-            val framed = preserveFraming(sourceFrame, generated)
+            val framed = if (referenceSubject != null) {
+             restoreReferenceEditSubject(referenceSubject, generated)
+            } else preserveFraming(sourceFrame, generated)
             if (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt))
              preserveDetectedFace(sourceFrame, framed) else framed
            } else generated
@@ -1995,6 +1999,19 @@ private fun compositeMaskedEdit(original: Bitmap, generated: Bitmap, mask: Bitma
 private fun preserveFraming(original: Bitmap?, generated: Bitmap): Bitmap {
  if (original == null || (original.width == generated.width && original.height == generated.height)) return generated
  return Bitmap.createScaledBitmap(generated, original.width, original.height, true)
+}
+
+/**
+ * Reference edits are sent as a two-panel sheet. Keep only the edited subject
+ * panel and remove the letterboxing used to fit the subject into its square.
+ */
+private fun restoreReferenceEditSubject(subject: Bitmap, generatedSheet: Bitmap): Bitmap {
+ val crop = ReferenceEditGeometry.subjectCrop(
+  generatedSheet.width, generatedSheet.height, subject.width, subject.height)
+ val subjectPanel = Bitmap.createBitmap(generatedSheet, crop.left, crop.top, crop.width, crop.height)
+ return Bitmap.createScaledBitmap(subjectPanel, subject.width, subject.height, true).also {
+  if (subjectPanel !== generatedSheet) subjectPanel.recycle()
+ }
 }
 
 /** A safe automated face-only edit: no arbitrary pixel masking or repainting. */
