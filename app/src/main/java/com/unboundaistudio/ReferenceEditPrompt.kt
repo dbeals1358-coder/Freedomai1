@@ -1,7 +1,7 @@
 package com.unboundaistudio
 
 private val outfitReferenceIntent = Regex(
-    """\\b(wear(?:ing)?|outfit|clothes|clothing|garment|dress|skirt|shirt|top|pants|shorts|jacket|coat|sweater|uniform|costume|bikini|swimsuit|swimwear|nightgown|robe)\\b""",
+    """\b(wear(?:ing)?|outfit|clothes|clothing|garment|dress|skirt|shirt|top|pants|shorts|jacket|coat|sweater|uniform|costume|bikini|swimsuit|swimwear|nightgown|robe)\b""",
     RegexOption.IGNORE_CASE
 )
 
