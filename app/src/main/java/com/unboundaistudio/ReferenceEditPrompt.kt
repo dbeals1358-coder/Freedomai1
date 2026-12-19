@@ -21,7 +21,8 @@ internal fun referenceEditPrompt(description: String, expandDownward: Boolean = 
         append("Do not retain, layer over, or substitute the original clothing when a different outfit is requested. ")
         append("Create one coherent final photograph using only the left panel's people and scene. Do not include the reference panel or make a split-screen. Keep the left photo's orientation, framing, number of people, background, and lighting unless the request asks to change them. ")
         append("Preserve each subject's identity, face, hair, skin tone, and natural body proportions. Do not copy the right-panel person's identity, face, hair, or background. ")
-        if (expandDownward) append("The left panel has extra blank canvas below the original waist-up photo. If the right panel shows a matching garment or outfit piece worn below the waist, extend the original scene naturally into that blank area and generate the missing lower body wearing the matching piece. Keep all existing visible pixels and the subject identity consistent, and return the entire taller left-panel image without cropping it back to the original waist-up frame. ")\n        append("Requested edit: ")
+        if (expandDownward) append("The left panel has extra blank canvas below the original waist-up photo. If the right panel shows a matching garment or outfit piece worn below the waist, extend the original scene naturally into that blank area and generate the missing lower body wearing the matching piece. Keep all existing visible pixels and the subject identity consistent, and return the entire taller left-panel image without cropping it back to the original waist-up frame. ")
+        append("Requested edit: ")
         append(description.trim())
     }
 }
