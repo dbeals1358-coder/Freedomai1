@@ -1,9 +1,23 @@
 package com.unboundaistudio
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReferenceEditPromptTest {
+    @Test fun outfitWordingUsesReferenceEditEvenFromGenerateTool() {
+        assertTrue(shouldRouteToReferenceEdit("left picture wearing right picture", editToolSelected = false))
+        assertTrue(shouldRouteToReferenceEdit("transfer the red skirt from the reference", editToolSelected = false))
+    }
+
+    @Test fun editToolUsesReferenceEditForPoseAndStyleRequests() {
+        assertTrue(shouldRouteToReferenceEdit("use the pose from the right photo", editToolSelected = true))
+    }
+
+    @Test fun unrelatedGenerationDoesNotUseReferenceEdit() {
+        assertFalse(shouldRouteToReferenceEdit("create a sunset over a lake", editToolSelected = false))
+    }
+
     @Test fun assignsSubjectAndReferenceRoles() {
         val prompt = referenceEditPrompt("Use the outfit and pose from the right photo")
         assertTrue(prompt.contains("LEFT panel is the only photo to edit"))
