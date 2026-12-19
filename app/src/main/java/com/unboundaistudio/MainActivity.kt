@@ -672,7 +672,7 @@ class MainActivity : ComponentActivity() {
              when {
               faceDetailRun && input != null -> compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.")
               referenceSubject != null -> {
-               val framed = restoreReferenceEditSubject(referenceSubject, generated)
+               val framed = restoreReferenceEditSubject(referenceSubject, generated, expandReferenceFrame)
                preserveDetectedFace(referenceSubject, framed)
               }
               else -> generated
