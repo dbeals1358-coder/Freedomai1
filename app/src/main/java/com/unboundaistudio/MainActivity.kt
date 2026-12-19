@@ -683,7 +683,7 @@ class MainActivity : ComponentActivity() {
            if (faceDetailRun && input != null) compositeRefinedFaces(input, generated) ?: error("No faces located for face-only refinement.") else if (input != null && mask == null) {
             val sourceFrame = referenceSubject ?: input
             val framed = if (referenceSubject != null) {
-             restoreReferenceEditSubject(referenceSubject, generated)
+             restoreReferenceEditSubject(referenceSubject, generated, expandReferenceFrame)
             } else preserveFraming(sourceFrame, generated)
             if (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt))
              preserveDetectedFace(sourceFrame, framed) else framed
@@ -2011,7 +2011,11 @@ private fun preserveFraming(original: Bitmap?, generated: Bitmap): Bitmap {
  * Reference edits are sent as a two-panel sheet. Keep only the edited subject
  * panel and remove the letterboxing used to fit the subject into its square.
  */
-private fun restoreReferenceEditSubject(subject: Bitmap, generatedSheet: Bitmap): Bitmap {
+private fun restoreReferenceEditSubject(subject: Bitmap, generatedSheet: Bitmap, expandDownward: Boolean = false): Bitmap {
+ if (expandDownward) {
+  val panelWidth = generatedSheet.width / 2
+  return Bitmap.createBitmap(generatedSheet, 0, 0, panelWidth, generatedSheet.height)
+ }
  val crop = ReferenceEditGeometry.subjectCrop(
   generatedSheet.width, generatedSheet.height, subject.width, subject.height)
  val subjectPanel = Bitmap.createBitmap(generatedSheet, crop.left, crop.top, crop.width, crop.height)
