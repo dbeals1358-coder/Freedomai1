@@ -261,18 +261,22 @@ internal fun studioDimensions(edge: Int, ratio: String): Pair<Int, Int> {
     return (edge * w / maxOf(w,h) / 8 * 8) to (edge * h / maxOf(w,h) / 8 * 8)
 }
 
-internal fun referencePair(first: Bitmap, second: Bitmap): Bitmap {
-    val height = minOf(1024, maxOf(first.height, second.height))
-    val sheet = Bitmap.createBitmap(2 * height, height, Bitmap.Config.ARGB_8888)
+internal fun shouldExpandReferenceEdit(width: Int, height: Int): Boolean =
+    width > 0 && height > 0 && width.toFloat() / height >= 0.80f
+
+internal fun referencePair(first: Bitmap, second: Bitmap, expandDownward: Boolean = false): Bitmap {
+    val panelWidth = minOf(1024, maxOf(first.height, second.height))
+    val panelHeight = if (expandDownward) (panelWidth * 1.5f).toInt() else panelWidth
+    val sheet = Bitmap.createBitmap(2 * panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(sheet)
     canvas.drawColor(android.graphics.Color.DKGRAY)
     val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     listOf(first, second).forEachIndexed { i, bitmap ->
-        val scale = height.toFloat() / maxOf(bitmap.width, bitmap.height)
+        val scale = panelWidth.toFloat() / maxOf(bitmap.width, bitmap.height)
         val w = bitmap.width * scale
         val h = bitmap.height * scale
-        val left = i * height + (height - w) / 2
-        val top = (height - h) / 2
+        val left = i * panelWidth + (panelWidth - w) / 2
+        val top = if (expandDownward && i == 0) 0f else (panelHeight - h) / 2
         canvas.drawBitmap(bitmap, null, android.graphics.RectF(left, top, left + w, top + h), paint)
     }
     return sheet
