@@ -1009,7 +1009,8 @@ class MainActivity : ComponentActivity() {
              shouldRouteToReferenceEdit(prompt, tool == StudioTool.EDIT)
             if (useReferenceEdit) {
              try {
-              val expandFrame = shouldExpandReferenceEdit(first.width, first.height)\n               requestImage(referencePair(first, reference!!, expandDownward = expandFrame), referenceEditPrompt(prompt, expandFrame), referenceSubject = first, expandReferenceFrame = expandFrame)
+              val expandFrame = shouldExpandReferenceEdit(first.width, first.height)
+               requestImage(referencePair(first, reference!!, expandDownward = expandFrame), referenceEditPrompt(prompt, expandFrame), referenceSubject = first, expandReferenceFrame = expandFrame)
              } catch (e: OutOfMemoryError) {
               status = "Not enough memory to prepare the reference photos. Try smaller photos."
              }
