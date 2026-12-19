@@ -519,7 +519,7 @@ class MainActivity : ComponentActivity() {
       }
      }
     }
-      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false, referenceSubject: Bitmap? = null) {
+      fun requestImage(input: Bitmap?, promptOverride: String? = null, cartoonRestyle: Boolean = false, combineRun: Boolean = false, referenceSubject: Bitmap? = null, expandReferenceFrame: Boolean = false) {
         if (busy) return
         if (combineRun && (!nightmareMode || nightmareToken.isBlank())) {
          status = "Combine 2 Images requires a connected Nightmare FLUX instruction-edit model. Enable Nightmare in Settings and enter its token."
@@ -652,7 +652,7 @@ class MainActivity : ComponentActivity() {
             } else if (input != null) {
               val sourceFrame = referenceSubject ?: input
               val framed = if (referenceSubject != null) {
-               restoreReferenceEditSubject(referenceSubject, generated)
+               restoreReferenceEditSubject(referenceSubject, generated, expandReferenceFrame)
               } else preserveFraming(sourceFrame, generated)
               if (referenceSubject != null && isSameImage(sourceFrame, framed)) {
                error("The edit model returned the original subject unchanged and did not apply the right-side outfit reference. Try a closer clothing-reference crop or another installed edit model.")
@@ -1009,7 +1009,7 @@ class MainActivity : ComponentActivity() {
              shouldRouteToReferenceEdit(prompt, tool == StudioTool.EDIT)
             if (useReferenceEdit) {
              try {
-              requestImage(referencePair(first, reference!!), referenceEditPrompt(prompt), referenceSubject = first)
+              val expandFrame = shouldExpandReferenceEdit(first.width, first.height)\n               requestImage(referencePair(first, reference!!, expandDownward = expandFrame), referenceEditPrompt(prompt, expandFrame), referenceSubject = first, expandReferenceFrame = expandFrame)
              } catch (e: OutOfMemoryError) {
               status = "Not enough memory to prepare the reference photos. Try smaller photos."
              }
