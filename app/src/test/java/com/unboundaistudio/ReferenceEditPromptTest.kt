@@ -23,13 +23,22 @@ class ReferenceEditPromptTest {
         assertTrue(prompt.contains("LEFT panel is the only photo to edit"))
         assertTrue(prompt.contains("RIGHT panel is a visual guide"))
         assertTrue(prompt.contains("one coherent final photograph"))
-        assertTrue(prompt.contains("Preserve each subject's identity"))
-        assertTrue(prompt.contains("type, cut, length, silhouette, fabric, opacity, pattern, colors, and trim"))
+        assertTrue(prompt.contains("Keep the original person or people from the left panel"))
+        assertTrue(prompt.contains("Do not replace, duplicate, merge, or redesign any person"))
+        assertTrue(prompt.contains("Preserve its exact garment type, cut, neckline, straps, coverage, length, silhouette, fabric, lace or pattern, colors, trim, seams, closures, and layering"))
+        assertTrue(prompt.contains("Do not redesign, simplify, embellish, substitute"))
         assertTrue(prompt.contains("ignore browser bars, text, icons, arrows, cookie banners"))
-        assertTrue(prompt.contains("Replace the existing garments completely"))
+        assertTrue(prompt.contains("Replace the original garments only where needed"))
         assertTrue(prompt.contains("apply the outfit consistently to each person"))
         assertTrue(prompt.contains("Do not include the reference panel"))
         assertTrue(prompt.endsWith("Use the outfit and pose from the right photo"))
+    }
+
+    @Test fun expandedWaistUpEditRequestsMatchingMissingLowerGarment() {
+        val prompt = referenceEditPrompt("Use the exact outfit from the reference", expandDownward = true)
+        assertTrue(prompt.contains("extra blank canvas below the original waist-up photo"))
+        assertTrue(prompt.contains("generate the missing lower body wearing the matching piece"))
+        assertTrue(prompt.contains("without cropping it back to the original waist-up frame"))
     }
 
     @Test(expected = IllegalArgumentException::class)
