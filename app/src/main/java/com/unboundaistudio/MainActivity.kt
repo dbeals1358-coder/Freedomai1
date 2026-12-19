@@ -654,6 +654,9 @@ class MainActivity : ComponentActivity() {
               val framed = if (referenceSubject != null) {
                restoreReferenceEditSubject(referenceSubject, generated)
               } else preserveFraming(sourceFrame, generated)
+              if (referenceSubject != null && isSameImage(sourceFrame, framed)) {
+               error("The edit model returned the original subject unchanged and did not apply the right-side outfit reference. Try a closer clothing-reference crop or another installed edit model.")
+              }
               if (!cartoonRestyle && (referenceSubject != null || EditRequestRouting.shouldPreserveFace(requestedPrompt)))
                preserveDetectedFace(sourceFrame, framed) else framed
              } else generated
@@ -1002,9 +1005,11 @@ class MainActivity : ComponentActivity() {
             } else status = "Select both photos and connect Nightmare in Settings first."
            } else original?.let { first ->
             val reference = second
-            if (tool == StudioTool.EDIT && reference != null) {
+            val useReferenceEdit = reference != null &&
+             shouldRouteToReferenceEdit(prompt, tool == StudioTool.EDIT)
+            if (useReferenceEdit) {
              try {
-              requestImage(referencePair(first, reference), referenceEditPrompt(prompt), referenceSubject = first)
+              requestImage(referencePair(first, reference!!), referenceEditPrompt(prompt), referenceSubject = first)
              } catch (e: OutOfMemoryError) {
               status = "Not enough memory to prepare the reference photos. Try smaller photos."
              }
