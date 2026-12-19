@@ -1,5 +1,14 @@
 package com.unboundaistudio
 
+private val outfitReferenceIntent = Regex(
+    """\\b(wear(?:ing)?|outfit|clothes|clothing|garment|dress|skirt|shirt|top|pants|shorts|jacket|coat|sweater|uniform|costume|bikini|swimsuit|swimwear|nightgown|robe)\\b""",
+    RegexOption.IGNORE_CASE
+)
+
+/** Route explicit clothing-transfer requests through the subject/reference edit flow. */
+internal fun shouldRouteToReferenceEdit(description: String, editToolSelected: Boolean): Boolean =
+    editToolSelected || outfitReferenceIntent.containsMatchIn(description)
+
 /** Build clear guidance for an edit that uses a subject photo and a visual reference. */
 internal fun referenceEditPrompt(description: String): String {
     require(description.isNotBlank()) { "Describe the edit." }
