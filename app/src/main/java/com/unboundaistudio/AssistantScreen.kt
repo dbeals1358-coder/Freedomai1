@@ -115,7 +115,7 @@ fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onP
    Text("Hugging Face access configured for this build.")
   }
   if (BuildConfig.HF_ACCESS_TOKEN.isBlank() && apiKey.isBlank()) {
-   Text("A Hugging Face Inference Providers token is required for online chat.")
+   Text("Online chat requires provider credentials. Auto mode can try downloading an offline model without a token; some model hosts require sign-in.")
   }
   Text("AI connection mode")
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,11 +139,11 @@ fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onP
     Text(if (offlineSettingsVisible) "Hide offline model setup" else "Offline model setup (optional)")
    }
    if (offlineSettingsVisible) {
-     Text("Offline AI setup: Gemma 3 1B (.task format). Install a compatible language model once to enable offline replies and automatic fallback.")
+     Text("Offline AI setup: Gemma 3 1B (.task format). The app first attempts a public download without credentials; if the model host restricts access, a Hugging Face read token is needed.")
      if (embeddedHfToken.isNotBlank()) {
       Text("Hugging Face access configured automatically.")
      } else {
-      OutlinedTextField(hfToken, { hfToken = it; prefs.edit().putString("hf_token", it.trim()).apply() }, label = { Text("Hugging Face access token (one-time setup)") }, modifier = Modifier.fillMaxWidth(), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+      OutlinedTextField(hfToken, { hfToken = it; prefs.edit().putString("hf_token", it.trim()).apply() }, label = { Text("Hugging Face read token (only if download requires it)") }, modifier = Modifier.fillMaxWidth(), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
      }
      Button(enabled = !downloading, onClick = {
       downloading = true
@@ -344,7 +344,7 @@ private fun offlineAssistantReply(context: android.content.Context, path: String
 }
 
 private suspend fun downloadGemmaModel(context: android.content.Context, token: String, onProgress: (Int) -> Unit): String {
- require(token.startsWith("hf_") && token.length > 10) { "Enter a valid Hugging Face read token." }
+ require(token.isBlank() || (token.startsWith("hf_") && token.length > 10)) { "Hugging Face token must start with hf_, or leave it empty for a public download." }
  val target = File(context.filesDir, "assistant-model.task")
  val partial = File(context.filesDir, "assistant-model.task.partial")
  // Access to google/gemma-3-1b-it does not grant access to this separate LiteRT repository.
@@ -360,7 +360,7 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
    connection.readTimeout = 120000
    connection.instanceFollowRedirects = false
    // Only send the secret to Hugging Face, never to redirected file storage hosts.
-   if (current.host == "huggingface.co") connection.setRequestProperty("Authorization", "Bearer $token")
+   if (current.host == "huggingface.co" && token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
    val status = connection.responseCode
    if (status in listOf(301, 302, 303, 307, 308)) {
     val location = connection.getHeaderField("Location") ?: error("Model server redirected without a destination.")
@@ -373,7 +373,7 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
     continue
    }
    if (status == 401 || status == 403) {
-    error("Hugging Face HTTP $status: grant access to litert-community/Gemma3-1B-IT (not just google/gemma-3-1b-it), and use a token with read permission for that repository.")
+    error("Offline model download HTTP $status: this model host requires authorized access. A token-free offline model or app-managed backend is needed; enter a Hugging Face read token only if you choose to use this restricted model.")
    }
    if (status == 404) error("Gemma model file not found (404). The model download path must be updated.")
    require(status in 200..299) { "Model download failed: HTTP $status." }
