@@ -13,7 +13,9 @@ internal object AssistantCommandRouter {
     private val editWords = Regex("""\b(edit|retouch|modify|replace|remove|change|enhance|upscale|fix)\b""", RegexOption.IGNORE_CASE)
     private val explanation = Regex("""^\s*(how|why|what|when|where|which|can you explain|could you explain)\b""", RegexOption.IGNORE_CASE)
 
-    fun classify(input: String): AssistantCommand {
+    private val conversationalEdit = Regex("""\b(wearing|sitting|standing|lying|laying|hugging|smiling|looking|bigger|smaller|shorter|longer|more revealing|less revealing|same face|face changed|fix face|add her|add him|add them|put her|put him|put them)\b""", RegexOption.IGNORE_CASE)
+
+    fun classify(input: String, hasPhoto: Boolean = false): AssistantCommand {
         val request = input.trim()
         if (request.isEmpty()) return AssistantCommand.CHAT
         if (searchWords.containsMatchIn(request) && imageSearchWords.containsMatchIn(request))
@@ -23,6 +25,7 @@ internal object AssistantCommandRouter {
             (searchWords.containsMatchIn(request) && webWords.containsMatchIn(request)))
             return AssistantCommand.SEARCH_WEB
         if (explanation.containsMatchIn(request)) return AssistantCommand.CHAT
+        if (hasPhoto && (conversationalEdit.containsMatchIn(request) || editWords.containsMatchIn(request))) return AssistantCommand.EDIT_IMAGE
         if (videoWords.containsMatchIn(request) && createWords.containsMatchIn(request) &&
             !Regex("""\bvideo\s+game\b""", RegexOption.IGNORE_CASE).containsMatchIn(request))
             return AssistantCommand.CREATE_VIDEO

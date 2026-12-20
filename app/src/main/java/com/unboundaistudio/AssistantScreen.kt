@@ -23,10 +23,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 @Composable
-fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) -> Unit = {}, onCreateVideo: (String) -> Unit = {}) {
+fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onPickReference: () -> Unit = {}, hasReference: Boolean = false, onCreateImage: (String) -> Unit = {}, onEditImage: (String) -> Unit = {}, onCreateVideo: (String) -> Unit = {}) {
  val context = LocalContext.current
  val prefs = remember { context.getSharedPreferences("assistant", android.content.Context.MODE_PRIVATE) }
  val defaultOnlineEndpoint = "https://router.huggingface.co/v1/chat/completions"
@@ -86,7 +87,9 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
  }
  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
   Text("AI Assistant", style = MaterialTheme.typography.headlineMedium)
-  Text("Speak or type your message, then tap Send.")
+  Text(if (hasPhoto) "Photo ready. Describe a change and tap Send to edit it." else "Choose a photo, then describe a change in ordinary words.")
+  OutlinedButton(onClick = onPickPhoto, enabled = !busy) { Text(if (hasPhoto) "Change photo" else "Choose photo to edit") }
+  OutlinedButton(onClick = onPickReference, enabled = !busy) { Text(if (hasReference) "Change reference photo" else "Add reference photo (optional)") }
   TextButton(onClick = { showAssistantSettings = !showAssistantSettings }) { Text(if (showAssistantSettings) "Hide settings ↑" else "Assistant settings ↓") }
   if (showAssistantSettings) {
   Text("Online assistant: Hugging Face Inference Providers. HTTP 402 means provider credits or billing are required. When a compatible offline model is installed, online failures can fall back to offline automatically.")
@@ -113,7 +116,7 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
    Text("Hugging Face access configured for this build.")
   }
   if (BuildConfig.HF_ACCESS_TOKEN.isBlank() && apiKey.isBlank()) {
-   Text("A Hugging Face Inference Providers token is required for online chat.")
+   Text("Online chat requires provider credentials. Auto mode can try downloading an offline model without a token; some model hosts require sign-in.")
   }
   Text("AI connection mode")
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,7 +127,7 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
     }, label = { Text(option) })
    }
   }
-  Text("Auto tries online first and falls back to an installed offline model. Offline never sends chat messages to a cloud provider.")
+  Text("Auto uses on-device AI first when no online token is configured. First use downloads approximately 555 MB over Wi-Fi. Offline never sends chat messages to a cloud provider.")
   Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
    Text("Prefer offline assistant", modifier = Modifier.weight(1f))
    Switch(checked = useOfflineAssistant, onCheckedChange = {
@@ -137,11 +140,11 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
     Text(if (offlineSettingsVisible) "Hide offline model setup" else "Offline model setup (optional)")
    }
    if (offlineSettingsVisible) {
-     Text("Offline AI setup: Gemma 3 1B (.task format). Install a compatible language model once to enable offline replies and automatic fallback.")
+     Text("Offline AI setup: Gemma 3 1B (.task format), approximately 555 MB. Public model download requires no API token; the model runs on your phone after installation.")
      if (embeddedHfToken.isNotBlank()) {
       Text("Hugging Face access configured automatically.")
      } else {
-      OutlinedTextField(hfToken, { hfToken = it; prefs.edit().putString("hf_token", it.trim()).apply() }, label = { Text("Hugging Face access token (one-time setup)") }, modifier = Modifier.fillMaxWidth(), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+      OutlinedTextField(hfToken, { hfToken = it; prefs.edit().putString("hf_token", it.trim()).apply() }, label = { Text("Hugging Face read token (only if download requires it)") }, modifier = Modifier.fillMaxWidth(), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
      }
      Button(enabled = !downloading, onClick = {
       downloading = true
@@ -216,9 +219,9 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
     val input = message.trim()
     message = ""
     history.add("user" to input)
-    when (AssistantCommandRouter.classify(input)) {
+    when (AssistantCommandRouter.classify(input, hasPhoto)) {
      AssistantCommand.SEARCH_IMAGES, AssistantCommand.SEARCH_WEB -> {
-      val images = AssistantCommandRouter.classify(input) == AssistantCommand.SEARCH_IMAGES
+      val images = AssistantCommandRouter.classify(input, hasPhoto) == AssistantCommand.SEARCH_IMAGES
       val builder = Uri.parse("https://www.google.com/search").buildUpon()
        .appendQueryParameter("q", input)
       if (images) builder.appendQueryParameter("tbm", "isch")
@@ -234,7 +237,7 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
       return@Button
      }
      AssistantCommand.EDIT_IMAGE -> {
-      history.add("assistant" to "Edit instructions ready. Select a photo and tap AI Edit.")
+      history.add("assistant" to "Sending your instruction to the photo editor.")
       onEditImage(input)
       return@Button
      }
@@ -250,7 +253,7 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
     scope.launch {
      try {
       val answer = withContext(Dispatchers.IO) {
-       if (assistantMode == "Offline" || (assistantMode == "Auto" && useOfflineAssistant)) {
+       if (assistantMode == "Offline" || (assistantMode == "Auto" && (useOfflineAssistant || (apiKey.isBlank() && BuildConfig.HF_ACCESS_TOKEN.isBlank() && endpoint == defaultOnlineEndpoint)))) {
          if (localModelPath.isBlank() || File(localModelPath).length() <= 100_000_000L) {
           downloading = true
           downloadStatus = "Preparing offline assistant automatically..."
@@ -342,11 +345,11 @@ private fun offlineAssistantReply(context: android.content.Context, path: String
 }
 
 private suspend fun downloadGemmaModel(context: android.content.Context, token: String, onProgress: (Int) -> Unit): String {
- require(token.startsWith("hf_") && token.length > 10) { "Enter a valid Hugging Face read token." }
+ require(token.isBlank() || (token.startsWith("hf_") && token.length > 10)) { "Hugging Face token must start with hf_, or leave it empty for a public download." }
  val target = File(context.filesDir, "assistant-model.task")
  val partial = File(context.filesDir, "assistant-model.task.partial")
  // Access to google/gemma-3-1b-it does not grant access to this separate LiteRT repository.
- val modelUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task"
+ val modelUrl = "https://huggingface.co/nikhil2024/gemma3-1b-it-litert-mirror/resolve/main/gemma3-1b-it-int4.task"
  var current = URL(modelUrl)
  var connection: HttpURLConnection? = null
  try {
@@ -358,7 +361,7 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
    connection.readTimeout = 120000
    connection.instanceFollowRedirects = false
    // Only send the secret to Hugging Face, never to redirected file storage hosts.
-   if (current.host == "huggingface.co") connection.setRequestProperty("Authorization", "Bearer $token")
+   if (current.host == "huggingface.co" && token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
    val status = connection.responseCode
    if (status in listOf(301, 302, 303, 307, 308)) {
     val location = connection.getHeaderField("Location") ?: error("Model server redirected without a destination.")
@@ -371,7 +374,7 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
     continue
    }
    if (status == 401 || status == 403) {
-    error("Hugging Face HTTP $status: grant access to litert-community/Gemma3-1B-IT (not just google/gemma-3-1b-it), and use a token with read permission for that repository.")
+    error("Offline model download HTTP $status. Try again later or import a compatible .task model.")
    }
    if (status == 404) error("Gemma model file not found (404). The model download path must be updated.")
    require(status in 200..299) { "Model download failed: HTTP $status." }
@@ -397,6 +400,18 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
    }
    require(expectedBytes <= 0 || partial.length() == expectedBytes) { "Model download interrupted; retry." }
    require(partial.length() > 100_000_000L) { "Downloaded file is too small to be a Gemma model." }
+   // Verify the publicly mirrored model against its published SHA-256 before installing.
+   val digest = MessageDigest.getInstance("SHA-256")
+   partial.inputStream().use { stream ->
+    val bytes = ByteArray(262144)
+    while (true) {
+     val count = stream.read(bytes)
+     if (count < 0) break
+     digest.update(bytes, 0, count)
+    }
+   }
+   val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+   require(actualHash.equals("e3d981c01aeaaac69a84ffa0d4be13281b3176731063f1bea1c9fe6887bd9dee", ignoreCase = true)) { "Downloaded offline model failed integrity verification. Please retry." }
    // Keep a previously installed model until the new download is complete.
    val backup = File(context.filesDir, "assistant-model.task.backup")
    backup.delete()
