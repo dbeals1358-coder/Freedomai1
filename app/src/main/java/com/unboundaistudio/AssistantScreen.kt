@@ -26,7 +26,7 @@ import java.net.URL
 import java.util.Locale
 
 @Composable
-fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) -> Unit = {}, onCreateVideo: (String) -> Unit = {}) {
+fun AssistantScreen(hasPhoto: Boolean = false, onCreateImage: (String) -> Unit = {}, onEditImage: (String) -> Unit = {}, onCreateVideo: (String) -> Unit = {}) {
  val context = LocalContext.current
  val prefs = remember { context.getSharedPreferences("assistant", android.content.Context.MODE_PRIVATE) }
  val defaultOnlineEndpoint = "https://router.huggingface.co/v1/chat/completions"
@@ -86,7 +86,7 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
  }
  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
   Text("AI Assistant", style = MaterialTheme.typography.headlineMedium)
-  Text("Speak or type your message, then tap Send.")
+  Text(if (hasPhoto) "Photo selected. Describe a change, then tap Send to open the editor." else "Speak or type your message, then tap Send. Select a photo in Edit for follow-up photo changes.")
   TextButton(onClick = { showAssistantSettings = !showAssistantSettings }) { Text(if (showAssistantSettings) "Hide settings ↑" else "Assistant settings ↓") }
   if (showAssistantSettings) {
   Text("Online assistant: Hugging Face Inference Providers. HTTP 402 means provider credits or billing are required. When a compatible offline model is installed, online failures can fall back to offline automatically.")
@@ -216,9 +216,9 @@ fun AssistantScreen(onCreateImage: (String) -> Unit = {}, onEditImage: (String) 
     val input = message.trim()
     message = ""
     history.add("user" to input)
-    when (AssistantCommandRouter.classify(input)) {
+    when (AssistantCommandRouter.classify(input, hasPhoto)) {
      AssistantCommand.SEARCH_IMAGES, AssistantCommand.SEARCH_WEB -> {
-      val images = AssistantCommandRouter.classify(input) == AssistantCommand.SEARCH_IMAGES
+      val images = AssistantCommandRouter.classify(input, hasPhoto) == AssistantCommand.SEARCH_IMAGES
       val builder = Uri.parse("https://www.google.com/search").buildUpon()
        .appendQueryParameter("q", input)
       if (images) builder.appendQueryParameter("tbm", "isch")
