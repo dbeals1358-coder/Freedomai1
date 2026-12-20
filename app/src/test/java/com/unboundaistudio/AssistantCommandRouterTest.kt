@@ -12,6 +12,14 @@ class AssistantCommandRouterTest {
   assertEquals(AssistantCommand.CREATE_VIDEO, AssistantCommandRouter.classify("Animate this photo into a video"))
   assertEquals(AssistantCommand.CREATE_VIDEO, AssistantCommandRouter.classify("Create a video from my photo"))
  }
+ @Test fun contextualPhotoEdits() {
+  assertEquals(AssistantCommand.EDIT_IMAGE, AssistantCommandRouter.classify("Sitting on a bed", hasPhoto = true))
+  assertEquals(AssistantCommand.EDIT_IMAGE, AssistantCommandRouter.classify("Wearing a red dress", hasPhoto = true))
+  assertEquals(AssistantCommand.EDIT_IMAGE, AssistantCommandRouter.classify("Keep the same face", hasPhoto = true))
+  assertEquals(AssistantCommand.EDIT_IMAGE, AssistantCommandRouter.classify("Bigger chest", hasPhoto = true))
+  assertEquals(AssistantCommand.CHAT, AssistantCommandRouter.classify("Sitting on a bed"))
+  assertEquals(AssistantCommand.CHAT, AssistantCommandRouter.classify("How can I change the outfit?", hasPhoto = true))
+ }
  @Test fun searchesAreNotGeneration() {
   assertEquals(AssistantCommand.SEARCH_IMAGES, AssistantCommandRouter.classify("Search the web for waterfall images"))
   assertEquals(AssistantCommand.SEARCH_IMAGES, AssistantCommandRouter.classify("Find photos of the moon"))
