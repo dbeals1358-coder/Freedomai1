@@ -26,7 +26,7 @@ import java.net.URL
 import java.util.Locale
 
 @Composable
-fun AssistantScreen(hasPhoto: Boolean = false, onCreateImage: (String) -> Unit = {}, onEditImage: (String) -> Unit = {}, onCreateVideo: (String) -> Unit = {}) {
+fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onCreateImage: (String) -> Unit = {}, onEditImage: (String) -> Unit = {}, onCreateVideo: (String) -> Unit = {}) {
  val context = LocalContext.current
  val prefs = remember { context.getSharedPreferences("assistant", android.content.Context.MODE_PRIVATE) }
  val defaultOnlineEndpoint = "https://router.huggingface.co/v1/chat/completions"
@@ -86,7 +86,8 @@ fun AssistantScreen(hasPhoto: Boolean = false, onCreateImage: (String) -> Unit =
  }
  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
   Text("AI Assistant", style = MaterialTheme.typography.headlineMedium)
-  Text(if (hasPhoto) "Photo selected. Describe a change, then tap Send to open the editor." else "Speak or type your message, then tap Send. Select a photo in Edit for follow-up photo changes.")
+  Text(if (hasPhoto) "Photo ready. Describe a change and tap Send to edit it." else "Choose a photo, then describe a change in ordinary words.")
+  OutlinedButton(onClick = onPickPhoto, enabled = !busy) { Text(if (hasPhoto) "Change photo" else "Choose photo to edit") }
   TextButton(onClick = { showAssistantSettings = !showAssistantSettings }) { Text(if (showAssistantSettings) "Hide settings ↑" else "Assistant settings ↓") }
   if (showAssistantSettings) {
   Text("Online assistant: Hugging Face Inference Providers. HTTP 402 means provider credits or billing are required. When a compatible offline model is installed, online failures can fall back to offline automatically.")
@@ -234,7 +235,7 @@ fun AssistantScreen(hasPhoto: Boolean = false, onCreateImage: (String) -> Unit =
       return@Button
      }
      AssistantCommand.EDIT_IMAGE -> {
-      history.add("assistant" to "Edit instructions ready. Select a photo and tap AI Edit.")
+      history.add("assistant" to "Sending your instruction to the photo editor.")
       onEditImage(input)
       return@Button
      }
