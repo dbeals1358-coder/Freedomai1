@@ -9,7 +9,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -38,3 +38,18 @@ jobs:
           name: UnboundAIStudio-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish direct APK download for version 1.76
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/reference-outfit-transfer'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          ASSET="UnboundAIStudio-1.76-Android-debug.apk"
+          TAG="v1.76"
+          cp "$APK" "$ASSET"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --title "UnboundAIStudio 1.76" --notes "Android debug APK for UnboundAIStudio 1.76. Download the APK asset directly." --target "$GITHUB_SHA"
+          fi
