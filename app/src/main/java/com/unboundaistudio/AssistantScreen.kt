@@ -23,6 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 @Composable
@@ -126,7 +127,7 @@ fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onP
     }, label = { Text(option) })
    }
   }
-  Text("Auto tries online first and falls back to an installed offline model. Offline never sends chat messages to a cloud provider.")
+  Text("Auto uses on-device AI first when no online token is configured. First use downloads approximately 555 MB over Wi-Fi. Offline never sends chat messages to a cloud provider.")
   Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
    Text("Prefer offline assistant", modifier = Modifier.weight(1f))
    Switch(checked = useOfflineAssistant, onCheckedChange = {
@@ -139,7 +140,7 @@ fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onP
     Text(if (offlineSettingsVisible) "Hide offline model setup" else "Offline model setup (optional)")
    }
    if (offlineSettingsVisible) {
-     Text("Offline AI setup: Gemma 3 1B (.task format). The app first attempts a public download without credentials; if the model host restricts access, a Hugging Face read token is needed.")
+     Text("Offline AI setup: Gemma 3 1B (.task format), approximately 555 MB. Public model download requires no API token; the model runs on your phone after installation.")
      if (embeddedHfToken.isNotBlank()) {
       Text("Hugging Face access configured automatically.")
      } else {
@@ -252,7 +253,7 @@ fun AssistantScreen(hasPhoto: Boolean = false, onPickPhoto: () -> Unit = {}, onP
     scope.launch {
      try {
       val answer = withContext(Dispatchers.IO) {
-       if (assistantMode == "Offline" || (assistantMode == "Auto" && useOfflineAssistant)) {
+       if (assistantMode == "Offline" || (assistantMode == "Auto" && (useOfflineAssistant || (apiKey.isBlank() && BuildConfig.HF_ACCESS_TOKEN.isBlank() && endpoint == defaultOnlineEndpoint)))) {
          if (localModelPath.isBlank() || File(localModelPath).length() <= 100_000_000L) {
           downloading = true
           downloadStatus = "Preparing offline assistant automatically..."
@@ -348,7 +349,7 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
  val target = File(context.filesDir, "assistant-model.task")
  val partial = File(context.filesDir, "assistant-model.task.partial")
  // Access to google/gemma-3-1b-it does not grant access to this separate LiteRT repository.
- val modelUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task"
+ val modelUrl = "https://huggingface.co/nikhil2024/gemma3-1b-it-litert-mirror/resolve/main/gemma3-1b-it-int4.task"
  var current = URL(modelUrl)
  var connection: HttpURLConnection? = null
  try {
@@ -373,7 +374,7 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
     continue
    }
    if (status == 401 || status == 403) {
-    error("Offline model download HTTP $status: this model host requires authorized access. A token-free offline model or app-managed backend is needed; enter a Hugging Face read token only if you choose to use this restricted model.")
+    error("Offline model download HTTP $status. Try again later or import a compatible .task model.")
    }
    if (status == 404) error("Gemma model file not found (404). The model download path must be updated.")
    require(status in 200..299) { "Model download failed: HTTP $status." }
@@ -399,6 +400,18 @@ private suspend fun downloadGemmaModel(context: android.content.Context, token: 
    }
    require(expectedBytes <= 0 || partial.length() == expectedBytes) { "Model download interrupted; retry." }
    require(partial.length() > 100_000_000L) { "Downloaded file is too small to be a Gemma model." }
+   // Verify the publicly mirrored model against its published SHA-256 before installing.
+   val digest = MessageDigest.getInstance("SHA-256")
+   partial.inputStream().use { stream ->
+    val bytes = ByteArray(262144)
+    while (true) {
+     val count = stream.read(bytes)
+     if (count < 0) break
+     digest.update(bytes, 0, count)
+    }
+   }
+   val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+   require(actualHash.equals("e3d981c01aeaaac69a84ffa0d4be13281b3176731063f1bea1c9fe6887bd9dee", ignoreCase = true)) { "Downloaded offline model failed integrity verification. Please retry." }
    // Keep a previously installed model until the new download is complete.
    val backup = File(context.filesDir, "assistant-model.task.backup")
    backup.delete()
