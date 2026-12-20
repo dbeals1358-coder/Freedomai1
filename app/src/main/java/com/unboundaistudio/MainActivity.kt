@@ -1041,6 +1041,7 @@ class MainActivity : ComponentActivity() {
       if (tab != -1) AutoImproveButton(autoImprove, !busy, toggleAutoImprove)
       if (tab == 3) {
        AssistantScreen(
+         hasPhoto = original != null,
          onCreateImage = { request -> prompt = request; cartoonMode = false; videoMode = false; tab = 0; pendingAssistantImage = request; status = "Assistant is starting image generation…" },
          onEditImage = { request -> prompt = request; videoMode = false; tab = 1; status = "Edit instructions ready. Select an image and tap AI Edit." },
          onCreateVideo = { request -> motionPrompt = request; videoMode = true; tab = 1; status = "Video request ready. Select a photo and tap Generate AI Video." }
