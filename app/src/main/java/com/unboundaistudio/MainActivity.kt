@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
    var status by remember { mutableStateOf("") }
    var nightmareConnectionFailed by remember { mutableStateOf(false) }
    var result by remember { mutableStateOf<Bitmap?>(null) }
+   var previousAssistantImage by remember { mutableStateOf<Bitmap?>(null) }
    var originalGeneratedHere by remember { mutableStateOf(false) }
    var resultGeneratedHere by remember { mutableStateOf(false) }
    val scope = rememberCoroutineScope()
@@ -1042,7 +1043,9 @@ class MainActivity : ComponentActivity() {
       if (tab == 3) {
        AssistantScreen(
          hasPhoto = (original != null || result != null),
+         hasReference = second != null,
          onPickPhoto = { pickingSecond = false; picker.launch("image/*") },
+         onPickReference = { pickingSecond = true; picker.launch("image/*") },
          onCreateImage = { request -> prompt = request; cartoonMode = false; videoMode = false; tab = 0; pendingAssistantImage = request; status = "Assistant is starting image generation…" },
          onEditImage = { request ->
           prompt = request
@@ -1050,8 +1053,18 @@ class MainActivity : ComponentActivity() {
           tab = 1
           val source = result ?: original
           if (source != null) {
+           previousAssistantImage = source
            status = "Assistant is editing your latest photo…"
-           requestImage(source, request)
+           if (second != null) {
+            try {
+             val reference = second!!
+             if (request.contains("add ", ignoreCase = true) || request.contains("combine", ignoreCase = true) || request.contains("together", ignoreCase = true)) {
+              requestImage(referencePair(source, reference), combinePeoplePrompt(request, true), combineRun = true)
+             } else {
+              requestImage(referencePair(source, reference), referenceEditPrompt(request), referenceSubject = source)
+             }
+            } catch (e: OutOfMemoryError) { status = "Not enough memory to prepare both photos." }
+           } else requestImage(source, request)
           } else status = "Choose a photo, then describe your edit in Assistant."
          },
          onCreateVideo = { request -> motionPrompt = request; videoMode = true; tab = 1; status = "Video request ready. Select a photo and tap Generate AI Video." }
@@ -1605,6 +1618,7 @@ class MainActivity : ComponentActivity() {
         }
         Button(onClick = { prompt = "remove clothing naked nude show tits show pussy realistic"; status = "Prompt entered. Tap AI Edit when ready." }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Nude") }
         Button(onClick = { status = "Starting AI photo edit…"; requestImage(result ?: bitmap) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("AI Edit") }
+        if (previousAssistantImage != null) OutlinedButton(enabled = !busy, onClick = { result = previousAssistantImage; previousAssistantImage = null; status = "Previous photo restored." }, modifier = Modifier.fillMaxWidth()) { Text("Undo last assistant edit") }
          var showExtraEditTools by remember { mutableStateOf(false) }
          TextButton(onClick = { showExtraEditTools = !showExtraEditTools }) { Text(if (showExtraEditTools) "Hide extra edit tools ↑" else "Extra edit tools ↓") }
          if (showExtraEditTools) {
